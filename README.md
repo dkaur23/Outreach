@@ -1,0 +1,68 @@
+# Outreach
+
+A website for teachers that finds the students who need a check-in. Upload a gradebook CSV and a class roster CSV, and Outreach:
+
+- Works out the **% of students passing and failing**, based on each student's overall score
+- Finds **zeros**: assignments not attempted or overdue (score of 0, or marked Missing)
+- Finds **failing assignments** (scored above 0 but below the passing score, 70% by default)
+- Builds an **outreach list** with each student's email and phone numbers from the roster, sorted by priority:
+  - **High**: failing overall
+  - **Medium**: passing, but has zeros (not attempted / overdue)
+  - **Low**: passing, with low assignment scores
+- Shows each student's **next assignment to submit**: the first assignment in course order with a zero or no score yet (excused work is skipped). Buzz exports activities in course order, which is what makes this work.
+- Ready-made lists: **Needs outreach**, **Failing overall**, **Passing overall**, **On pace: no zeros**, **Has zeros**, **Has failing assignments**, **All students**
+- **On pace** list for congratulating students with no zeros, sorted by overall score. Email links in this list open a separate congratulations message (editable).
+- **Assignments chart** shows every assignment, ordered by most follow-up or in course order. Ones with no scores yet are labeled "not graded yet".
+- **Overall score range**: type a range such as 10 to 30% (both ends included) to list only students in it, or click a bar in the Overall scores chart. It works with every list, the By assignment view, Copy emails and Download.
+- **By assignment** view: pick one assignment (or all of them) to list the students who scored above 0 and below the passing score, lowest first, kept separate from zeros. You can switch to zeros only, or both, and sort by student, score or overall grade. Clicking an assignment in the chart opens this view.
+- Lets you click an email address to open a pre-written message listing that student's overdue and low assignments (you can edit the message)
+- Exports the list as a CSV, copies all emails for BCC, and prints
+
+**Privacy:** student data never leaves the teacher's computer. Files are read in the browser and are never uploaded or stored. Only the teacher's own settings (passing score, signature, message template) are remembered in their browser.
+
+## Exporting from Buzz and Genius
+
+**Gradebook (Buzz):** open the course → **Gradebook** → wrench (tools) icon → **Export scores**. Include the **course grade** and choose **percentages** (with weighted grading, Buzz's points export can come out on a 0–100 weight scale instead of each activity's real points). CSV or .txt both work.
+
+**Roster (Genius):** export the class list with student name, student email, student number and parent number (parent email too, if available). "Student Number" and "Parent Number" are recognized as phone numbers when they contain phone numbers, and as an ID when they contain student IDs. When a student's own number is missing, the list shows the parent number and notes "No student number".
+
+## Files it understands
+
+**Gradebook:** Buzz score exports, plus exports from Canvas, Google Classroom and most other systems, or a simple spreadsheet with one row per student and one column per assignment.
+- Points are converted to percentages when there's a "Points Possible" row (Canvas) or the points are in the headers, like `Quiz 1 (20 pts)` or `Lab (out of 10)`. Otherwise scores are read as percentages.
+- `0`, `M` or `Missing` count as a zero (not attempted / overdue). Blank cells are treated as not graded yet, and `EX` or `Excused` is ignored.
+- If there's no overall score column, the overall score is calculated from the assignments.
+
+**Roster:** any CSV with student names, plus any email and phone columns (student, parent or guardian). Students are matched by student ID, username or email when both files share one, and by name otherwise ("Last, First" and "First Last" both work).
+
+If anything is detected wrong, click **Check columns** on the dashboard to fix it.
+
+## Run it locally
+
+Open `index.html` in a browser. There's no build step and nothing to install.
+
+## Publish on GitHub Pages
+
+1. Create a new repository on GitHub named `outreach`.
+2. Upload these files (Add file → Upload files), or push them with git:
+   ```bash
+   git init
+   git add .
+   git commit -m "Outreach: gradebook to outreach list"
+   git branch -M main
+   git remote add origin https://github.com/YOUR-USERNAME/outreach.git
+   git push -u origin main
+   ```
+3. In the repository go to **Settings → Pages**, set **Source** to "Deploy from a branch", choose `main` and `/ (root)`, and save.
+4. After a minute or two the site is live at `https://YOUR-USERNAME.github.io/outreach/`.
+
+**Never commit real gradebooks or rosters to the repository.** It's public. Only the made-up sample files belong there.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `index.html` | Page structure |
+| `style.css` | Styling, including dark mode and print layout |
+| `app.js` | File reading, column detection, grade rules, charts, outreach list |
+| `sample-gradebook.csv`, `sample-roster.csv` | Made-up example files for trying the site |

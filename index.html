@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Outreach — find the students who need a check-in</title>
+  <meta name="description" content="Upload a gradebook and a class roster to see who is failing, which assignments are overdue, and get a contact list for outreach. Files never leave your browser.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".25"/></svg>
+      <span>Outreach</span>
+    </div>
+    <div class="topbar-actions no-print" id="topbarActions" hidden>
+      <button class="btn ghost small" id="printBtn" type="button">Print</button>
+      <button class="btn ghost small" id="startOverBtn" type="button">Start over</button>
+    </div>
+  </header>
+
+  <!-- ============ Setup ============ -->
+  <main id="setup" class="setup">
+    <h1>Find the students who need a check-in</h1>
+    <p class="lede">Upload your gradebook and class roster. Outreach finds overdue and failing work, shows who is passing, and builds a contact list you can act on.</p>
+
+    <div class="uploads">
+      <label class="upload" id="gbDrop" for="gbInput">
+        <input type="file" id="gbInput" accept=".csv,.tsv,.txt,text/csv" hidden>
+        <span class="step">1</span>
+        <strong>Gradebook</strong>
+        <span class="desc">Score export from Buzz (CSV or .txt)</span>
+        <span class="status" id="gbStatus">Drop file here or click to choose</span>
+      </label>
+      <label class="upload" id="rosterDrop" for="rosterInput">
+        <input type="file" id="rosterInput" accept=".csv,.tsv,.txt,text/csv" hidden>
+        <span class="step">2</span>
+        <strong>Student roster</strong>
+        <span class="desc">Roster from Genius with emails and student / parent numbers</span>
+        <span class="status" id="rosterStatus">Drop file here or click to choose</span>
+      </label>
+    </div>
+
+    <div class="setup-fields">
+      <div class="field">
+        <label for="classInput">Class name</label>
+        <input type="text" id="classInput" placeholder="e.g. English 10, Period 3">
+      </div>
+      <div class="field">
+        <label for="asOfInput">Gradebook downloaded on</label>
+        <input type="date" id="asOfInput">
+      </div>
+      <div class="field small">
+        <label for="passInput">Passing score</label>
+        <div class="suffix"><input type="number" id="passInput" min="1" max="100" value="70"><span>%</span></div>
+      </div>
+    </div>
+
+    <div class="setup-actions">
+      <button class="btn" id="buildBtn" type="button" disabled>Build outreach list</button>
+      <button class="btn ghost" id="sampleBtn" type="button">Try with sample files</button>
+    </div>
+    <p class="hint-line">The roster is optional, but without it the list will only have emails that are in the gradebook itself.</p>
+
+    <details class="tips">
+      <summary>How to export from Buzz</summary>
+      <ol>
+        <li>Open your course in Buzz and go to <b>Gradebook</b>.</li>
+        <li>Click the <b>wrench (tools) icon</b> and choose <b>Export scores</b>.</li>
+        <li>Include the <b>course grade</b>, and choose <b>percentages</b> rather than points. With weighted grading, Buzz's points export can come out on a 0–100 weight scale instead of each activity's real points.</li>
+        <li>Choose CSV (or .txt) and click <b>Export</b>. Upload that file here as the gradebook.</li>
+      </ol>
+      <p>For the roster, export your class list from Genius with student name, email, student number and parent number. Outreach matches students by ID, email or username when the files share one, and by name otherwise.</p>
+    </details>
+
+    <p class="privacy">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V8a6 6 0 1112 0v2M5 10h14v10H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      Student data stays on this computer. Files are read in your browser and never uploaded or stored.
+    </p>
+    <p class="error" id="error" role="alert" hidden></p>
+    <p class="samples-links">Sample files: <a href="sample-gradebook.csv" download>gradebook</a> · <a href="sample-roster.csv" download>roster</a></p>
+  </main>
+
+  <!-- ============ Dashboard ============ -->
+  <main id="dashboard" class="dashboard" hidden>
+    <section class="page-head">
+      <div>
+        <h1 id="dashTitle">Class</h1>
+        <p class="muted" id="dashSub"></p>
+      </div>
+      <div class="head-tools no-print">
+        <div class="field inline small">
+          <label for="passInline">Passing score</label>
+          <div class="suffix"><input type="number" id="passInline" min="1" max="100"><span>%</span></div>
+        </div>
+        <button class="btn ghost small" id="mappingBtn" type="button" aria-expanded="false">Check columns</button>
+        <button class="btn ghost small" id="addRosterBtn" type="button" hidden>Add roster</button>
+      </div>
+    </section>
+
+    <section class="card mapping no-print" id="mapping" hidden></section>
+
+    <section class="notices" id="notices"></section>
+
+    <section class="kpis" id="kpis" aria-label="Class summary"></section>
+
+    <section class="grid no-print-break">
+      <div class="card">
+        <div class="card-head"><h2>Overall scores</h2><span class="legend" id="distLegend"></span></div>
+        <div class="chart" id="distChart"></div>
+      </div>
+      <div class="card" id="asgCard">
+        <div class="card-head">
+          <div class="list-title">
+            <h2>Assignments needing follow-up <span class="muted" id="asgChartCount"></span></h2>
+            <div class="seg no-print" role="tablist" aria-label="Order assignments">
+              <button type="button" role="tab" id="orderMost" class="on" aria-selected="true">Most follow-up</button>
+              <button type="button" role="tab" id="orderCourse" aria-selected="false">Course order</button>
+            </div>
+          </div>
+          <span class="legend" id="asgLegend"></span>
+        </div>
+        <div class="chart-scroll"><div class="chart" id="asgChart"></div></div>
+        <p class="chart-note no-print">Click an assignment to see which students it affects.</p>
+      </div>
+    </section>
+
+    <section class="card" id="listCard">
+      <div class="card-head">
+        <div class="list-title">
+          <h2>Outreach list <span class="muted" id="listCount"></span></h2>
+          <div class="seg no-print" role="tablist" aria-label="Group the list">
+            <button type="button" role="tab" id="modeStudent" class="on" aria-selected="true">By student</button>
+            <button type="button" role="tab" id="modeAssignment" aria-selected="false">By assignment</button>
+          </div>
+        </div>
+        <div class="card-tools no-print">
+          <input type="search" id="search" placeholder="Search students…" aria-label="Search students">
+          <button class="btn ghost small" id="copyBtn" type="button">Copy emails</button>
+          <button class="btn small" id="exportBtn" type="button">Download list (CSV)</button>
+        </div>
+      </div>
+
+      <div class="range-row no-print" role="group" aria-label="Overall score range">
+        <label for="rangeMin">Overall score from</label>
+        <input type="number" id="rangeMin" min="0" max="100" step="any" placeholder="0" inputmode="decimal">
+        <span>to</span>
+        <input type="number" id="rangeMax" min="0" max="100" step="any" placeholder="100" inputmode="decimal">
+        <span>%</span>
+        <button class="btn ghost small" id="rangeClear" type="button" hidden>Clear range</button>
+        <span class="muted small-text" id="rangeTip">Tip: click a bar in the Overall scores chart to fill this in.</span>
+      </div>
+
+      <!-- By student -->
+      <div id="studentControls">
+        <div class="chips no-print" id="chips" role="group" aria-label="Show"></div>
+        <p class="priority-key">
+          <span class="badge high"><i></i>High</span> failing overall
+          <span class="badge medium"><i></i>Medium</span> passing, but has zeros (not attempted / overdue)
+          <span class="badge low"><i></i>Low</span> passing, with low assignment scores
+        </p>
+      </div>
+
+      <!-- By assignment -->
+      <div id="assignmentControls" class="asg-controls" hidden>
+        <div class="field">
+          <label for="asgSelect">Assignment</label>
+          <select id="asgSelect"></select>
+        </div>
+        <div class="chips" id="asgKindChips" role="group" aria-label="Show scores"></div>
+      </div>
+
+      <div class="table-wrap"><table class="data" id="listTable"></table></div>
+    </section>
+
+    <details class="card no-print" id="templateCard">
+      <summary><h2>Email messages</h2><span class="muted">Used when you click an email address in the list</span></summary>
+      <div class="template-grid">
+        <div class="field">
+          <label for="teacherInput">Your name (signature)</label>
+          <input type="text" id="teacherInput" placeholder="e.g. Ms. Garcia">
+        </div>
+        <div class="field">
+          <label for="subjectInput">Subject</label>
+          <input type="text" id="subjectInput">
+        </div>
+        <div class="field full">
+          <label for="bodyInput">Outreach message</label>
+          <textarea id="bodyInput" rows="13"></textarea>
+        </div>
+        <h3 class="full tpl-head">Congratulations message <span class="muted">used in the “On pace: no zeros” list</span></h3>
+        <div class="field full">
+          <label for="congratsSubjectInput">Subject</label>
+          <input type="text" id="congratsSubjectInput">
+        </div>
+        <div class="field full">
+          <label for="congratsBodyInput">Message</label>
+          <textarea id="congratsBodyInput" rows="10"></textarea>
+        </div>
+        <p class="muted full small-text">Placeholders: {first_name} {student_name} {class} {date} {overall} {pass_mark} {overdue_list} {failing_list} {next_assignment} {teacher}
+          <button class="link-btn" id="resetTemplateBtn" type="button">Restore default messages</button></p>
+      </div>
+    </details>
+  </main>
+
+  <input type="file" id="rosterInput2" accept=".csv,.tsv,.txt,text/csv" hidden>
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <footer class="foot no-print">
+    <details class="privacy-note">
+      <summary>Privacy: Outreach does not collect any data</summary>
+      <p>Your gradebook and roster are read inside your own browser. They are never uploaded, sent or stored anywhere, and closing the tab clears them.</p>
+      <p>The site has no accounts, analytics, tracking or cookies. The only thing it remembers, in this browser on this computer, is your own settings: the passing score, your name for the email signature, and your email message wording.</p>
+      <p>The site is hosted on GitHub Pages. Like most web hosts, GitHub may keep visitors' IP addresses in its logs for security. It never receives any files you open here.</p>
+    </details>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
