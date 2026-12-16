@@ -231,7 +231,8 @@ td.work { min-width: 200px; max-width: 320px; }
 .work-item.overdue::before { background: var(--overdue); }
 .work-item.failing::before { background: var(--failing); }
 td.contact { white-space: nowrap; font-size: 12px; }
-td.contact a { display: block; text-decoration: none; }
+td.contact a, td.contact .email-text { display: block; text-decoration: none; }
+td.contact .email-text { user-select: all; }
 td.contact a:hover { text-decoration: underline; }
 td.contact small { color: var(--text-secondary); font-size: 11px; margin-right: 4px; }
 .not-found { color: var(--text-secondary); font-style: italic; font-size: 12px; }

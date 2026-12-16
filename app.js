@@ -6,33 +6,6 @@
   const $ = (id) => document.getElementById(id);
   const STORE_KEY = 'outreach-settings-v1';
 
-  const DEFAULT_SUBJECT = '{class}: missing and low assignments for {first_name}';
-  const DEFAULT_BODY = `Hello,
-
-I'm reaching out about {first_name}'s progress in {class}. As of {date}, {first_name}'s overall score is {overall}.
-
-Assignments not turned in (currently a 0):
-{overdue_list}
-
-Assignments below {pass_mark}%:
-{failing_list}
-
-Turning in the missing work is the quickest way to raise the overall grade. Please reach out if you have any questions. I'm happy to help {first_name} get caught up.
-
-Thank you,
-{teacher}`;
-
-  const DEFAULT_CONGRATS_SUBJECT = '{class}: great work, {first_name}!';
-  const DEFAULT_CONGRATS_BODY = `Hello,
-
-I wanted to share some good news about {first_name} in {class}. As of {date}, {first_name} has no missing assignments and an overall score of {overall}.
-
-{first_name}'s next assignment to submit is {next_assignment}.
-
-Thank you for your support. Please pass along my congratulations!
-
-{teacher}`;
-
   // ---------- State ----------
   const state = {
     gb: null,        // { fileName, headers, rows, pointsRow, lastModified }
@@ -49,17 +22,15 @@ Thank you for your support. Please pass along my congratulations!
     rangeMin: null, rangeMax: null, asgOrder: 'most',
     listMode: 'student', asgSel: 'all', asgKind: 'failing', asgSortKey: 'assignment', asgSortDir: 1,
     sortKey: 'priority', sortDir: 1,
-    teacher: '', subject: DEFAULT_SUBJECT, body: DEFAULT_BODY,
-    congratsSubject: DEFAULT_CONGRATS_SUBJECT, congratsBody: DEFAULT_CONGRATS_BODY,
   };
 
   // Remember the teacher's own settings in this browser (never student data)
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-    for (const k of ['passMark', 'teacher', 'subject', 'body', 'congratsSubject', 'congratsBody']) if (saved[k] != null && saved[k] !== '') state[k] = saved[k];
+    for (const k of ['passMark']) if (saved[k] != null && saved[k] !== '') state[k] = saved[k];
   } catch (e) { /* storage unavailable: fine */ }
   function saveSettings() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ passMark: state.passMark, teacher: state.teacher, subject: state.subject, body: state.body, congratsSubject: state.congratsSubject, congratsBody: state.congratsBody })); } catch (e) {}
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ passMark: state.passMark })); } catch (e) {}
   }
 
   // ---------- CSV ----------
@@ -703,35 +674,11 @@ Thank you for your support. Please pass along my congratulations!
     return b;
   }
 
-  function fillTemplate(tpl, s) {
-    const list = (arr, f) => arr.length ? arr.map(f).join('\n') : 'None';
-    const vals = {
-      first_name: s.first, student_name: s.name, class: state.className || 'class', date: niceDate(state.asOf),
-      overall: s.overall == null ? 'not available' : pct(s.overall), pass_mark: state.passMark,
-      overdue_list: list(s.overdue, a => `- ${a.name}`),
-      failing_list: list(s.failing, a => `- ${a.name} (${pct(a.pct, 0)})`),
-      teacher: state.teacher || '',
-      next_assignment: s.next ? s.next.name : 'not posted yet (all caught up)',
-    };
-    return tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m));
-  }
-  function mailtoFor(s, address) {
-    const congrats = state.listMode === 'student' && state.view === 'onpace';
-    const subject = fillTemplate(congrats ? state.congratsSubject : state.subject, s);
-    let body = fillTemplate(congrats ? state.congratsBody : state.body, s);
-    if (body.length > 1800) body = body.slice(0, 1800) + '\n…';
-    return `mailto:${encodeURIComponent(address).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  }
-
   function renderList() {
     $('studentControls').hidden = state.listMode !== 'student';
     $('assignmentControls').hidden = state.listMode !== 'assignment';
     if (state.listMode === 'assignment') return renderByAssignment();
     renderChips();
-    let hint = $('viewHint');
-    if (!hint) { hint = el('p', { id: 'viewHint', class: 'view-hint no-print' }); $('chips').after(hint); }
-    hint.textContent = state.view === 'onpace' ? '🎉 Clicking an email address here opens the congratulations message.' : '';
-    hint.hidden = state.view !== 'onpace';
     const list = visibleStudents();
     $('listCount').textContent = `· ${list.length} ${list.length === 1 ? 'student' : 'students'}${rangeOn() ? ` · ${rangeText()}` : ''}`;
     const t = $('listTable'); t.innerHTML = '';
@@ -775,7 +722,7 @@ Thank you for your support. Please pass along my congratulations!
       tr.append(nextCell(s));
       const em = el('td', { class: 'contact' }), ph = el('td', { class: 'contact' });
       for (const c of s.contacts) {
-        const a = el('a', { href: c.kind === 'email' ? mailtoFor(s, c.value) : `tel:${c.value.replace(/[^\d+]/g, '')}` });
+        const a = c.kind === 'email' ? el('span', { class: 'email-text' }) : el('a', { href: `tel:${c.value.replace(/[^\d+]/g, '')}` });
         if (c.label) a.append(el('small', {}, c.label));
         a.append(document.createTextNode(c.value));
         (c.kind === 'email' ? em : ph).append(a);
@@ -896,7 +843,7 @@ Thank you for your support. Please pass along my congratulations!
       const p = el('td'); p.append(badge(s)); tr.append(p);
       const em = el('td', { class: 'contact' }), ph = el('td', { class: 'contact' });
       for (const ct of s.contacts) {
-        const link = el('a', { href: ct.kind === 'email' ? mailtoFor(s, ct.value) : `tel:${ct.value.replace(/[^\d+]/g, '')}` });
+        const link = ct.kind === 'email' ? el('span', { class: 'email-text' }) : el('a', { href: `tel:${ct.value.replace(/[^\d+]/g, '')}` });
         if (ct.label) link.append(el('small', {}, ct.label));
         link.append(document.createTextNode(ct.value));
         (ct.kind === 'email' ? em : ph).append(link);
@@ -1030,12 +977,13 @@ Thank you for your support. Please pass along my congratulations!
     }
     const q = (v) => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
     const pr = { 1: 'High', 2: 'Medium', 3: 'Low', 9: '' };
-    const head = ['Priority', 'Student', 'Student ID', 'Overall %', 'Status', 'Zeros (not attempted / overdue)', 'Zero assignments', 'Next to submit', ...contactCols.map(c => c.header), 'In roster'];
+    // Same columns as the table on screen
+    const head = ['Priority', 'Student', 'Student ID', 'Overall %', 'Status', 'Zeros (not attempted / overdue)', 'Assignments to follow up', 'Next to submit', ...contactCols.map(c => c.header), 'In roster'];
     const lines = [head.map(q).join(',')];
     for (const s of list) {
       const cvals = contactCols.map(cc => s.contacts.filter(c => `${c.kind}|${c.label}` === cc.key).map(c => c.value).join('; '));
       lines.push([pr[s.priority], s.name, s.id, s.overall == null ? '' : s.overall.toFixed(1), s.status === 'none' ? 'No score' : s.status === 'passing' ? 'Passing' : 'Failing',
-        s.overdue.length, s.overdue.map(a => a.name).join('; '), s.next ? s.next.name : 'All caught up',
+        s.overdue.length, followUpText(s), s.next ? `${s.next.name}${s.next.zero ? ' (zero)' : ''}` : 'All caught up',
         ...cvals, s.inRoster == null ? '' : s.inRoster ? 'Yes' : 'No'].map(q).join(','));
     }
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
@@ -1046,14 +994,20 @@ Thank you for your support. Please pass along my congratulations!
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  // Zeros first, then low scores, exactly as the tags in the table: "Essay 1: 0; Quiz 2: 62%"
+  function followUpText(s) {
+    return [...s.overdue.map(a => `${a.name}: 0`), ...s.failing.map(a => `${a.name}: ${pct(a.pct, 0)}`)].join('; ');
+  }
+
   function exportAssignmentCSV() {
     const rows = assignmentRows();
     const q = (v) => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-    const head = ['Assignment', 'Student', 'Student ID', 'Score %', 'Result', 'Overall %', 'Emails', 'Phones'];
+    const pr = { 1: 'High', 2: 'Medium', 3: 'Low', 9: '' };
+    const head = ['Assignment', 'Student', 'Student ID', 'Score %', 'Result', 'Overall %', 'Priority', 'Emails', 'Phones'];
     const lines = [head.map(q).join(',')];
     for (const { a, s, c } of rows) {
       lines.push([a.name, s.name, s.id, c.kind === 'overdue' ? 0 : c.pct.toFixed(1), c.kind === 'overdue' ? 'Zero (not attempted / overdue)' : `Below ${state.passMark}%`,
-        s.overall == null ? '' : s.overall.toFixed(1),
+        s.overall == null ? '' : s.overall.toFixed(1), pr[s.priority],
         s.contacts.filter(x => x.kind === 'email').map(x => `${x.label}: ${x.value}`).join('; '),
         s.contacts.filter(x => x.kind === 'phone').map(x => `${x.label}: ${x.value}`).join('; ')].map(q).join(','));
     }
@@ -1094,8 +1048,6 @@ Thank you for your support. Please pass along my congratulations!
   function showDashboard() {
     $('setup').hidden = true; $('dashboard').hidden = false; $('topbarActions').hidden = false;
     $('passInline').value = state.passMark;
-    $('teacherInput').value = state.teacher; $('subjectInput').value = state.subject; $('bodyInput').value = state.body;
-    $('congratsSubjectInput').value = state.congratsSubject; $('congratsBodyInput').value = state.congratsBody;
     state.view = 'outreach'; state.assignmentFilter = null; state.search = ''; $('search').value = '';
     state.rangeMin = state.rangeMax = null; $('rangeMin').value = $('rangeMax').value = ''; $('rangeClear').hidden = true; $('rangeTip').hidden = false;
     $('rangeMin').parentElement.classList.remove('active');
@@ -1247,13 +1199,6 @@ Thank you for your support. Please pass along my congratulations!
     renderCharts(); renderList();
   });
   $('copyBtn').addEventListener('click', copyEmails);
-  const tplChange = () => { state.congratsSubject = $('congratsSubjectInput').value; state.congratsBody = $('congratsBodyInput').value; state.teacher = $('teacherInput').value; state.subject = $('subjectInput').value; state.body = $('bodyInput').value; saveSettings(); renderList(); };
-  ['teacherInput', 'subjectInput', 'bodyInput', 'congratsSubjectInput', 'congratsBodyInput'].forEach(id => $(id).addEventListener('change', tplChange));
-  $('resetTemplateBtn').addEventListener('click', () => {
-    $('subjectInput').value = DEFAULT_SUBJECT; $('bodyInput').value = DEFAULT_BODY;
-    $('congratsSubjectInput').value = DEFAULT_CONGRATS_SUBJECT; $('congratsBodyInput').value = DEFAULT_CONGRATS_BODY;
-    tplChange();
-  });
   let rt;
   window.addEventListener('resize', () => { if ($('dashboard').hidden) return; clearTimeout(rt); rt = setTimeout(renderCharts, 150); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (!$('dashboard').hidden) { renderKpis(); renderCharts(); } });

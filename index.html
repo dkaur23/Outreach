@@ -173,34 +173,6 @@
       <div class="table-wrap"><table class="data" id="listTable"></table></div>
     </section>
 
-    <details class="card no-print" id="templateCard">
-      <summary><h2>Email messages</h2><span class="muted">Used when you click an email address in the list</span></summary>
-      <div class="template-grid">
-        <div class="field">
-          <label for="teacherInput">Your name (signature)</label>
-          <input type="text" id="teacherInput" placeholder="e.g. Ms. Garcia">
-        </div>
-        <div class="field">
-          <label for="subjectInput">Subject</label>
-          <input type="text" id="subjectInput">
-        </div>
-        <div class="field full">
-          <label for="bodyInput">Outreach message</label>
-          <textarea id="bodyInput" rows="13"></textarea>
-        </div>
-        <h3 class="full tpl-head">Congratulations message <span class="muted">used in the “On pace: no zeros” list</span></h3>
-        <div class="field full">
-          <label for="congratsSubjectInput">Subject</label>
-          <input type="text" id="congratsSubjectInput">
-        </div>
-        <div class="field full">
-          <label for="congratsBodyInput">Message</label>
-          <textarea id="congratsBodyInput" rows="10"></textarea>
-        </div>
-        <p class="muted full small-text">Placeholders: {first_name} {student_name} {class} {date} {overall} {pass_mark} {overdue_list} {failing_list} {next_assignment} {teacher}
-          <button class="link-btn" id="resetTemplateBtn" type="button">Restore default messages</button></p>
-      </div>
-    </details>
   </main>
 
   <input type="file" id="rosterInput2" accept=".csv,.tsv,.txt,text/csv" hidden>
@@ -210,7 +182,7 @@
     <details class="privacy-note">
       <summary>Privacy: Outreach does not collect any data</summary>
       <p>Your gradebook and roster are read inside your own browser. They are never uploaded, sent or stored anywhere, and closing the tab clears them.</p>
-      <p>The site has no accounts, analytics, tracking or cookies. The only thing it remembers, in this browser on this computer, is your own settings: the passing score, your name for the email signature, and your email message wording.</p>
+      <p>The site has no accounts, analytics, tracking or cookies. The only thing it remembers, in this browser on this computer, is your passing score setting.</p>
       <p>The site is hosted on GitHub Pages. Like most web hosts, GitHub may keep visitors' IP addresses in its logs for security. It never receives any files you open here.</p>
     </details>
   </footer>

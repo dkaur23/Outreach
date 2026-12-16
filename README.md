@@ -11,14 +11,13 @@ A website for teachers that finds the students who need a check-in. Upload a gra
   - **Low**: passing, with low assignment scores
 - Shows each student's **next assignment to submit**: the first assignment in course order with a zero or no score yet (excused work is skipped). Buzz exports activities in course order, which is what makes this work.
 - Ready-made lists: **Needs outreach**, **Failing overall**, **Passing overall**, **On pace: no zeros**, **Has zeros**, **Has failing assignments**, **All students**
-- **On pace** list for congratulating students with no zeros, sorted by overall score. Email links in this list open a separate congratulations message (editable).
+- **On pace** list for congratulating students with no zeros, sorted by overall score.
 - **Assignments chart** shows every assignment, ordered by most follow-up or in course order. Ones with no scores yet are labeled "not graded yet".
 - **Overall score range**: type a range such as 10 to 30% (both ends included) to list only students in it, or click a bar in the Overall scores chart. It works with every list, the By assignment view, Copy emails and Download.
 - **By assignment** view: pick one assignment (or all of them) to list the students who scored above 0 and below the passing score, lowest first, kept separate from zeros. You can switch to zeros only, or both, and sort by student, score or overall grade. Clicking an assignment in the chart opens this view.
-- Lets you click an email address to open a pre-written message listing that student's overdue and low assignments (you can edit the message)
 - Exports the list as a CSV, copies all emails for BCC, and prints
 
-**Privacy:** student data never leaves the teacher's computer. Files are read in the browser and are never uploaded or stored. Only the teacher's own settings (passing score, signature, message template) are remembered in their browser.
+**Privacy:** student data never leaves the teacher's computer. Files are read in the browser and are never uploaded or stored. Only the teacher's passing score setting is remembered in their browser.
 
 ## Exporting from Buzz and Genius
 
