@@ -97,7 +97,8 @@
   const FULL = [/^student$/i, /^student name$/i, /^(full )?name$/i, /^student full name$/i, /^name \(last, first\)$/i, /name/i];
   const NAME_EXCLUDE = /parent|guardian|teacher|user ?name|login|contact|emergency|course|class|school|section|assignment/i;
   const LOGIN_PATTERNS = [/^user ?name$/i, /^user ?id$/i, /^login( id)?$/i, /^external id$/i, /^reference( id)?$/i];
-  const ID_PATTERNS = [/^sis user id$/i, /^student (id|number|#|no\.?)$/i, /^(student)?id$/i, /^sis id$/i, /^(local|state) id$/i, /^id$/i, /^student ?number$/i, /^perm(anent)? id$/i];
+  const EXTERNAL_ID = /^(student )?external ?(id|identifier|user id)$/i;   // Buzz: the student's ID from the school system (matches Genius ID)
+  const ID_PATTERNS = [/^genius (student )?id$/i, /^sis user id$/i, /^student (id|number|#|no\.?)$/i, /^(student)?id$/i, /^sis id$/i, /^(local|state) id$/i, /^id$/i, /^student ?number$/i, /^perm(anent)? id$/i];
   const OVERALL = [/^current score$/i, /^final score$/i, /^unposted current score$/i, /overall/i,
     /^(final|course|total|current|term|semester|quarter) (grade|score|percent|percentage|%)$/i, /^grade ?%$/i, /^(total|average|percent|percentage|grade|score|total score|overall score)$/i];
   const NOT_ASSIGNMENT = /(current|final|unposted|override) (score|grade|points)|^(total|overall|average|grade|percent|score$|total score)|overall|^section|^id$|\bid\b|\bsis\b|login|user ?name|user ?id|reference|subtotal|^student number$|integration|e-?mail|phone|^name|first name|last name|^student$|^student name$|^teacher|^course|^term|letter/i;
@@ -153,10 +154,35 @@
     const last = pickNameCol(headers,
       [/^(student|stu)?last(name)?$/, /^(student)?legallast(name)?$/, /^(student)?(sur|family)name$/, /^lname$/, /^surname$/],
       /\blast ?name\b|\bsurname\b|\bfamily name\b/i);
-    if (first >= 0 && last >= 0 && first !== last) return { name: -1, first, last };
+    let preferred = headers.findIndex(h => !/language|pronoun|contact|phone|e-?mail|parent|guardian|time|method/i.test(h) &&
+      (/^(student)?(preferred|nick|chosen|goesby|knownas)(first)?(name)?$/.test(compactHeader(h)) || /\bpreferred (first )?name\b|\bnick ?name\b|\bgoes by\b|\bknown as\b|\bchosen (first )?name\b/i.test(h)));
+    let f = first;
+    if (f === preferred) { // the only "first name" column is the preferred one: look for a legal first name too
+      const legal = headers.findIndex((h, i) => i !== preferred && !NAME_BAD.test(h) && /^(student|stu|legal)?first(name)?$/.test(compactHeader(h)));
+      if (legal >= 0) f = legal; else preferred = -1;
+    }
+    if (f < 0 && preferred >= 0 && last >= 0) { f = preferred; preferred = -1; }
+    if (f >= 0 && last >= 0 && f !== last) return { name: -1, first: f, last, preferred };
     let name = findCol(headers, FULL, NAME_EXCLUDE);
     if (name < 0) name = 0;
-    return { name, first: -1, last: -1 };
+    if (preferred === name) preferred = -1;
+    return { name, first: -1, last: -1, preferred };
+  }
+
+  // Every way a row's name can be written: legal name, plus preferred first name with the last name
+  function nameKeysOfRow(row, m) {
+    const keys = [nameKey(nameOfRow(row, m))];
+    const pref = m.preferred >= 0 ? (row[m.preferred] || '').trim() : '';
+    if (pref) {
+      let last = '';
+      if (m.last >= 0) last = row[m.last] || '';
+      else { const n = (row[m.name] || '').trim(); last = n.includes(',') ? n.split(',')[0] : n.split(/\s+/).slice(-1)[0] || ''; }
+      const lastToks = nameTokens(last), prefToks = nameTokens(pref);
+      const full = lastToks.length && !lastToks.every(t => prefToks.includes(t)) ? `${pref} ${last}` : pref;
+      const k = nameKey(full);
+      if (k && !keys.includes(k)) keys.push(k);
+    }
+    return keys.filter(Boolean);
   }
 
   function loadGradebook(text, fileName, lastModified) {
@@ -180,18 +206,19 @@
       if (!vals.length) return false;
       return vals.filter(v => !isNaN(toNumber(v)) || SPECIAL.test(v)).length / vals.length >= 0.8;
     };
-    let id = findCol(headers, ID_PATTERNS);
+    const ext = headers.findIndex(h => EXTERNAL_ID.test(h.trim()));
+    let id = ext >= 0 ? ext : findCol(headers, ID_PATTERNS);
     if (id < 0) id = findCol(headers, LOGIN_PATTERNS);
     let email = findCol(headers, [/^(student )?e-?mail( address)?$/i, /e-?mail/i], /parent|guardian/i);
     if (email < 0) email = headers.findIndex((h, i) => i !== id && colShare(students, i, looksLikeEmail) >= 0.8);
-    let login = findCol(headers, LOGIN_PATTERNS);
+    let login = findCol(headers, ext >= 0 ? [/^user ?name$/i, /^login( id)?$/i] : LOGIN_PATTERNS);
     if (login === id || login === email) login = -1;
     let overall = -1;
     for (const p of OVERALL) {
       const i = headers.findIndex(h => p.test(h.trim()) && isMostlyNumeric(headers.indexOf(h)));
       if (i >= 0) { overall = i; break; }
     }
-    const used = new Set([nm.name, nm.first, nm.last, id, email, login, overall].filter(i => i >= 0));
+    const used = new Set([nm.name, nm.first, nm.last, nm.preferred, id, email, login, overall].filter(i => i >= 0));
     const assignments = [];
     headers.forEach((h, i) => {
       if (used.has(i) || NOT_ASSIGNMENT.test(h)) return;
@@ -230,7 +257,7 @@
     const contacts = [];
     const phoneCols = new Set();
     headers.forEach((h, i) => {
-      if (i === nm.name || i === nm.first || i === nm.last) return;
+      if (i === nm.name || i === nm.first || i === nm.last || i === nm.preferred) return;
       const phoneShare = colShare(studentRows, i, looksLikePhone);
       const emailShare = colShare(studentRows, i, looksLikeEmail);
       if (/e-?mail/i.test(h) || emailShare >= 0.8) contacts.push({ col: i, kind: 'email', label: contactLabel(h, 'email') });
@@ -242,19 +269,37 @@
       for (const p of ID_PATTERNS) { const j = headers.findIndex((h, i) => !phoneCols.has(i) && p.test(h.trim())); if (j >= 0) { id = j; break; } }
     } else id = headers.findIndex((h, i) => !phoneCols.has(i) && LOGIN_PATTERNS.some(p => p.test(h.trim())));
     state.roster = { fileName, headers, rows: studentRows };
-    state.rmap = { ...nm, id, contacts };
+    const nameCols = [nm.name, nm.first, nm.last, nm.preferred];
+    const guardianNames = {};   // "Guardian 1" -> { first: col, last: col }
+    headers.forEach((h, i) => {
+      if (!/parent|guardian|mother|father|emergency/i.test(h) || /phone|e-?mail|cell|mobile|address|relationship|language|work|employer/i.test(h)) return;
+      if (!/name/i.test(h)) return;
+      const key = contactLabel(h, 'name');
+      const g = guardianNames[key] || (guardianNames[key] = {});
+      if (/last|sur/i.test(h)) g.last = i; else if (/first|given/i.test(h) || g.first == null) g.first = i;
+    });
+    const idCols = headers.map((h, i) => i).filter(i => i !== id && !phoneCols.has(i) && !nameCols.includes(i) &&
+      !/parent|guardian|mother|father|emergency|e-?mail/i.test(headers[i]) &&
+      (ID_PATTERNS.some(p => p.test(headers[i].trim())) || EXTERNAL_ID.test(headers[i].trim()) || /\b(id|identifier)\b/i.test(headers[i])));
+    state.rmap = { ...nm, id, idCols, contacts, guardianNames };
   }
   function contactLabel(h, kind) {
     const t = h.toLowerCase();
     if (/parent|guardian|mother|father|family|contact ?1|contact ?2|emergency/.test(t)) {
-      const who = /mother/.test(t) ? 'Mother' : /father/.test(t) ? 'Father' : /emergency/.test(t) ? 'Emergency' : 'Parent';
+      const who = /mother/.test(t) ? 'Mother' : /father/.test(t) ? 'Father' : /emergency/.test(t) ? 'Emergency' : /guardian/.test(t) ? 'Guardian' : 'Parent';
       const n = (t.match(/\d/) || [''])[0];
       return `${who}${n ? ' ' + n : ''}`;
     }
-    if (/student/.test(t) || kind === 'email' && /^e-?mail( address)?$/.test(t)) return 'Student';
+    if (/student/.test(t) || /^(e-?mail|phone|cell|mobile)( ?(address|number|phone))?$/.test(t.trim())) return 'Student';
     if (/home/.test(t)) return 'Home';
     if (/cell|mobile/.test(t)) return 'Cell';
     return h;
+  }
+
+  function guardianName(row, label) {
+    const g = state.rmap && state.rmap.guardianNames && state.rmap.guardianNames[label];
+    if (!g) return '';
+    return [g.first != null ? row[g.first] : '', g.last != null ? row[g.last] : ''].map(x => (x || '').trim()).filter(Boolean).join(' ');
   }
 
   // ---------- Name matching ----------
@@ -301,30 +346,39 @@
     if (state.roster) {
       const rm = state.rmap;
       state.roster.rows.forEach((r, ri) => {
-        const key = nameKey(nameOfRow(r, rm));
-        const entry = { ri, row: r, key, tokens: key.split(' ') };
+        const keys = nameKeysOfRow(r, rm);
+        const entry = { ri, row: r, key: keys[0], tokens: keys[0].split(' '), variants: keys.map(k => k.split(' ')) };
         rosterList.push(entry);
-        if (rm.id >= 0) idKeys(r[rm.id]).forEach(k => addKey(k, entry));
+        [rm.id, ...(rm.idCols || [])].filter(c => c >= 0).forEach(c => idKeys(r[c]).forEach(k => addKey(k, entry)));
         rm.contacts.filter(c => c.kind === 'email' && /student/i.test(c.label)).forEach(c => idKeys(r[c.col]).forEach(k => addKey(k, entry)));
-        if (!byName.has(key)) byName.set(key, entry); else byName.set(key, null); // null = ambiguous
+        for (const key of keys) {
+          if (!byName.has(key)) byName.set(key, entry);
+          else if (byName.get(key) !== entry) byName.set(key, null); // null = two students share this name
+        }
       });
     }
+    let matchedBy = null;
     const findRoster = (row) => {
+      matchedBy = null;
       if (!state.roster) return null;
       for (const col of [m.id, m.email, m.login]) {
         if (col < 0 || !row[col]) continue;
-        for (const k of idKeys(row[col])) { const e = byKey.get(k); if (e) return e; }
+        for (const k of idKeys(row[col])) {
+          const e = byKey.get(k);
+          if (e) { matchedBy = col === m.email || /@/.test(row[col]) ? 'email' : col === m.login ? 'username' : 'ID'; return e; }
+        }
       }
-      const key = nameKey(nameOfRow(row, m));
-      const e = byName.get(key);
-      if (e) return e;
-      // Fallback: one name contains the other (middle names, extra surnames)
-      const toks = key.split(' ');
-      const cands = rosterList.filter(r => r.tokens.length && (r.tokens.every(t => toks.includes(t)) || toks.every(t => r.tokens.includes(t))) && Math.min(r.tokens.length, toks.length) >= 2);
+      matchedBy = 'name';
+      const keys = nameKeysOfRow(row, m);
+      for (const key of keys) { const e = byName.get(key); if (e) return e; }
+      // Fallback: one name contains the other (middle names, extra surnames), using legal and preferred names
+      const fits = (a, b) => a.length && b.length && Math.min(a.length, b.length) >= 2 && (a.every(t => b.includes(t)) || b.every(t => a.includes(t)));
+      const cands = rosterList.filter(r => keys.some(k => r.variants.some(v => fits(k.split(' '), v))));
       return cands.length === 1 ? cands[0] : null;
     };
 
     let computedOverall = 0;
+    const matchCounts = {};
     const unmatched = [];
     state.students = gb.rows.map((row, i) => {
       const dn = displayName(row, m);
@@ -356,6 +410,7 @@
       let inRoster = null, rn = null;
       if (state.roster) {
         const e = findRoster(row);
+        if (e) matchCounts[matchedBy] = (matchCounts[matchedBy] || 0) + 1;
         inRoster = !!e;
         if (e) {
           rosterUsed.add(e.ri);
@@ -365,7 +420,7 @@
           for (const c of state.rmap.contacts) {
             const v = (e.row[c.col] || '').trim();
             if (v) v.split(c.kind === 'email' ? /[;\n]|,(?=\s*\S+@)/ : /[;\n]|\s\/\s/).map(s => s.trim()).filter(Boolean)
-              .forEach(val => contacts.push({ ...c, value: c.kind === 'phone' ? formatPhone(val) : val }));
+              .forEach(val => contacts.push({ ...c, value: c.kind === 'phone' ? formatPhone(val) : val, who: guardianName(e.row, c.label) }));
           }
         } else unmatched.push(dn.full);
       }
@@ -375,7 +430,7 @@
       return {
         ...(() => {
           const words = (n) => n.trim().split(/\s+/).filter(Boolean).length;
-          const useRoster = rn && words(rn.full) >= words(dn.full);
+          const useRoster = rn && words(rn.full) > words(dn.full);
           return useRoster ? { name: rn.full, first: rn.first, sortName: rn.sort } : { name: dn.full, first: dn.first, sortName: nameOfRow(row, m) };
         })(),
         i, id: m.id >= 0 ? row[m.id] : '',
@@ -388,6 +443,18 @@
     if (!state.assignments.length) notices.push({ warn: true, html: '<b>No assignment columns were found.</b> Use “Check columns” to choose them.' });
     else if (!anyPoints && state.assignments.some(a => gb.rows.some(r => toNumber(r[a.col]) > 100))) notices.push({ html: `Some assignment scores are above 100, so they may be <b>points</b> rather than percentages. If so, use “Check columns” to enter what each is out of.` });
     if (m.overall < 0 && computedOverall) notices.push({ warn: true, html: `No overall score column was found, so each student’s overall score is <b>calculated from the assignments</b> (unweighted). Choose the gradebook’s own total in “Check columns” if it has one.` });
+    if (state.roster) {
+      const parts = ['ID', 'email', 'username', 'name'].filter(k => matchCounts[k]).map(k => `${matchCounts[k]} by ${k === 'ID' && m.id >= 0 ? esc(gb.headers[m.id]) : k}`);
+      const rosterHasId = state.rmap.id >= 0 || (state.rmap.idCols || []).length > 0;
+      const gbHasId = m.id >= 0 && (EXTERNAL_ID.test(gb.headers[m.id].trim()) || ID_PATTERNS.some(p => p.test(gb.headers[m.id].trim())));
+      let tip = '';
+      if (matchCounts.name || unmatched.length) {
+        if (!gbHasId && !rosterHasId) tip = ' Tip: include the student ID in both files (External ID in Buzz, ID in Genius) for exact matching.';
+        else if (!gbHasId) tip = ' Tip: include the External ID in the Buzz export for exact matching.';
+        else if (!rosterHasId) tip = ' Tip: include the ID column in the Genius export for exact matching.';
+      }
+      if (parts.length || tip) notices.push({ html: (parts.length ? `Matched to the roster: ${parts.join(', ')}.` : '') + tip });
+    }
     if (state.roster && unmatched.length) notices.push({ warn: true, html: `<b>${unmatched.length} ${unmatched.length === 1 ? 'student was' : 'students were'} not found in the roster:</b> ${unmatched.map(esc).join(', ')}. They are still listed, without contact details.` });
     if (!state.roster) notices.push({ html: `No roster added yet. <button class="link-btn" data-action="add-roster">Add the roster</button> to get each student’s email and phone numbers.` });
     else if (!state.rmap.contacts.length) notices.push({ warn: true, html: 'No email or phone columns were found in the roster file.' });
@@ -726,7 +793,7 @@
       const em = el('td', { class: 'contact' }), ph = el('td', { class: 'contact' });
       for (const c of s.contacts) {
         const a = c.kind === 'email' ? el('span', { class: 'email-text' }) : el('a', { href: `tel:${c.value.replace(/[^\d+]/g, '')}` });
-        if (c.label) a.append(el('small', {}, c.label));
+        if (c.label) a.append(el('small', {}, c.who ? `${c.label} · ${c.who}` : c.label));
         a.append(document.createTextNode(c.value));
         (c.kind === 'email' ? em : ph).append(a);
       }
@@ -847,7 +914,7 @@
       const em = el('td', { class: 'contact' }), ph = el('td', { class: 'contact' });
       for (const ct of s.contacts) {
         const link = ct.kind === 'email' ? el('span', { class: 'email-text' }) : el('a', { href: `tel:${ct.value.replace(/[^\d+]/g, '')}` });
-        if (ct.label) link.append(el('small', {}, ct.label));
+        if (ct.label) link.append(el('small', {}, ct.who ? `${ct.label} · ${ct.who}` : ct.label));
         link.append(document.createTextNode(ct.value));
         (ct.kind === 'email' ? em : ph).append(link);
       }
@@ -903,7 +970,9 @@
       full.onchange = () => { mm.name = +full.value; if (mm.name >= 0) { mm.first = mm.last = -1; f.value = l.value = '-1'; } refresh(); };
       f.onchange = () => { mm.first = +f.value; if (mm.first >= 0) full.value = '-1'; refresh(); };
       l.onchange = () => { mm.last = +l.value; if (mm.last >= 0) full.value = '-1'; refresh(); };
-      box.append(field('Full name (one column)', full), field('First name', f), field('Last name', l));
+      const pf = opts(headers, mm.preferred ?? -1, true);
+      pf.onchange = () => { mm.preferred = +pf.value; refresh(); };
+      box.append(field('Full name (one column)', full), field('First name', f), field('Last name', l), field('Preferred first name (optional)', pf));
     };
 
     p.append(el('h3', {}, `Gradebook · ${gb.fileName}`));
@@ -912,7 +981,7 @@
     const idS = opts(gb.headers, m.id, true); idS.onchange = () => { m.id = +idS.value; refresh(); };
     const ovS = opts(gb.headers, m.overall, true); ovS.onchange = () => { m.overall = +ovS.value; refresh(); };
     const emS = opts(gb.headers, m.email, true); emS.onchange = () => { m.email = +emS.value; refresh(); };
-    g.append(field('Student identifier: ID, username or email (matches the roster)', idS), field('Overall score (none = calculate from assignments)', ovS), field('Student email in gradebook', emS));
+    g.append(field('Student identifier: External ID, ID, username or email (matches the roster)', idS), field('Overall score (none = calculate from assignments)', ovS), field('Student email in gradebook', emS));
     p.append(g);
 
     p.append(el('h3', {}, `Assignments (${m.assignments.filter(a => a.include).length} of ${m.assignments.length} included)`));
@@ -949,7 +1018,7 @@
       p.append(el('p', { class: 'muted small-text' }, 'Contact columns: choose which roster columns hold emails and phone numbers.'));
       const cl = el('div', { class: 'asg-list' });
       r.headers.forEach((h, i) => {
-        if ([rm.name, rm.first, rm.last, rm.id].includes(i)) return;
+        if ([rm.name, rm.first, rm.last, rm.id, rm.preferred].includes(i)) return;
         const row = el('div', { class: 'asg' });
         const sample = (r.rows.find(x => x[i]) || [])[i] || '';
         const lab = el('label'); lab.append(el('span', { title: sample ? `e.g. ${sample}` : '' }, h));
@@ -981,10 +1050,20 @@
     const q = (v) => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
     const pr = { 1: 'High', 2: 'Medium', 3: 'Low', 9: '' };
     // Same columns as the table on screen
-    const head = ['Priority', 'Student', 'Student ID', 'Overall %', 'Status', 'Zeros (not attempted / overdue)', 'Assignments to follow up', 'Next to submit', ...contactCols.map(c => c.header), 'In roster'];
+    // Student first, then each guardian/parent in order; phone before email
+    const rank = (l) => l === 'Student' ? '0' : '1' + l;
+    contactCols.sort((x, y) => rank(x.label).localeCompare(rank(y.label), undefined, { numeric: true }) || (x.kind === 'phone' ? -1 : 1) - (y.kind === 'phone' ? -1 : 1));
+    const whoLabels = [...new Set(list.flatMap(s => s.contacts.filter(c => c.who).map(c => c.label)))];
+    const cols = [];
+    for (const cc of contactCols) {
+      if (whoLabels.includes(cc.label) && !cols.some(x => x.who === cc.label)) cols.push({ who: cc.label, header: `${cc.label} name` });
+      cols.push(cc);
+    }
+    const head = ['Priority', 'Student', 'Student ID', 'Overall %', 'Status', 'Zeros (not attempted / overdue)', 'Assignments to follow up', 'Next to submit', ...cols.map(c => c.header), 'In roster'];
     const lines = [head.map(q).join(',')];
     for (const s of list) {
-      const cvals = contactCols.map(cc => s.contacts.filter(c => `${c.kind}|${c.label}` === cc.key).map(c => c.value).join('; '));
+      const cvals = cols.map(cc => cc.who ? ((s.contacts.find(c => c.label === cc.who && c.who) || {}).who || '')
+        : s.contacts.filter(c => `${c.kind}|${c.label}` === cc.key).map(c => c.value).join('; '));
       lines.push([pr[s.priority], s.name, s.id, s.overall == null ? '' : s.overall.toFixed(1), s.status === 'none' ? 'No score' : s.status === 'passing' ? 'Passing' : 'Failing',
         s.overdue.length, followUpText(s), s.next ? `${s.next.name}${s.next.zero ? ' (zero)' : ''}` : 'All caught up',
         ...cvals, s.inRoster == null ? '' : s.inRoster ? 'Yes' : 'No'].map(q).join(','));
@@ -1011,8 +1090,8 @@
     for (const { a, s, c } of rows) {
       lines.push([a.name, s.name, s.id, c.kind === 'overdue' ? 0 : c.pct.toFixed(1), c.kind === 'overdue' ? 'Zero (not attempted / overdue)' : `Below ${state.passMark}%`,
         s.overall == null ? '' : s.overall.toFixed(1), pr[s.priority],
-        s.contacts.filter(x => x.kind === 'email').map(x => `${x.label}: ${x.value}`).join('; '),
-        s.contacts.filter(x => x.kind === 'phone').map(x => `${x.label}: ${x.value}`).join('; ')].map(q).join(','));
+        s.contacts.filter(x => x.kind === 'email').map(x => `${x.label}${x.who ? ' (' + x.who + ')' : ''}: ${x.value}`).join('; '),
+        s.contacts.filter(x => x.kind === 'phone').map(x => `${x.label}${x.who ? ' (' + x.who + ')' : ''}: ${x.value}`).join('; ')].map(q).join(','));
     }
     const asg = state.asgSel === 'all' ? 'all-assignments' : (state.assignments.find(a => a.col === state.asgSel) || {}).name || 'assignment';
     downloadText(lines.join('\r\n'), `${asg.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '')}-${state.asgKind}-${state.asOf || isoLocal(new Date())}.csv`);
@@ -1042,7 +1121,7 @@
   function refresh() {
     compute();
     $('dashTitle').textContent = state.className || 'Class overview';
-    const bits = [`Gradebook as of ${niceDate(state.asOf)}`, `${state.students.length} students`, `${state.assignments.length} assignments`, `passing score ${state.passMark}%`];
+    const bits = [`Gradebook as of ${niceDate(state.asOf)}`, `${state.students.length} students`, `${state.assignments.length} ${state.assignments.length === 1 ? 'assignment' : 'assignments'}`, `passing score ${state.passMark}%`];
     $('dashSub').textContent = bits.join(' · ');
     $('addRosterBtn').hidden = !!state.roster;
     renderNotices(); renderKpis(); renderCharts(); renderList();

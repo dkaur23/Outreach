@@ -21,9 +21,28 @@ A website for teachers that finds the students who need a check-in. Upload a gra
 
 ## Exporting from Buzz and Genius
 
-**Gradebook (Buzz):** open the course → **Gradebook** → wrench (tools) icon → **Export scores**. Include the **course grade** and choose **percentages** (with weighted grading, Buzz's points export can come out on a 0–100 weight scale instead of each activity's real points). CSV or .txt both work.
+**Gradebook (Buzz):** open the course → **Gradebook** → wrench (tools) icon → **Export scores**, with these settings:
 
-**Roster (Genius):** export the class list with student name, student email, student number and parent number (parent email too, if available). "Student Number" and "Parent Number" are recognized as phone numbers when they contain phone numbers, and as an ID when they contain student IDs. When a student's own number is missing, the list shows the parent number and notes "No student number".
+| Setting | Choose |
+|---|---|
+| Student information | First name, Last name, External ID, Email |
+| Course grade | Include, as Percent |
+| Activity identifier | Title |
+| Activity score | Percent |
+| Activity selection | All |
+| Subtotals | Do not include |
+| All non-gradable activities | Do not include |
+
+Use percentages, not points: with weighted grading, Buzz's points export can come out on a 0–100 weight scale instead of each activity's real points. CSV or .txt both work.
+
+**Roster (Genius):** export the class list with these columns:
+
+| | Columns |
+|---|---|
+| Student | ID, Name, Preferred name, Phone |
+| Guardian | Guardian1Firstname, Guardian1Phone, Guardian1Email |
+
+The Buzz External ID is matched to the Genius ID (exact). "Phone" is shown as the student's number and Guardian 1's phone and email are shown with the guardian's first name. When a student has no phone, the list notes "No student number" and still shows the guardian's.
 
 ## Files it understands
 
@@ -32,7 +51,7 @@ A website for teachers that finds the students who need a check-in. Upload a gra
 - `0`, `M` or `Missing` count as a zero (not attempted / overdue). Blank cells are treated as not graded yet, and `EX` or `Excused` is ignored.
 - If there's no overall score column, the overall score is calculated from the assignments.
 
-**Roster:** any CSV with student names, plus any email and phone columns (student, parent or guardian). Students are matched by student ID, username or email when both files share one, and by name otherwise ("Last, First" and "First Last" both work).
+**Roster:** any CSV with student names, plus any email and phone columns (student, parent or guardian). Students are matched first by ID (the Buzz **External ID** against the Genius **ID**, which is exact), then by username or email, and by name otherwise. A line at the top of the dashboard shows how many were matched each way. Name matching also uses the Genius **Preferred Name** column (or "Preferred First Name", "Nickname", "Goes By"), so a student listed in Buzz as "Jon Smith" matches "Jonathan Smith" with preferred name "Jon" ("Last, First" and "First Last" both work).
 
 If anything is detected wrong, click **Check columns** on the dashboard to fix it.
 
