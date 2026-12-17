@@ -36,6 +36,10 @@ A website for teachers that finds the students who need a check-in. Upload a gra
 
 If anything is detected wrong, click **Check columns** on the dashboard to fix it.
 
+## Works on
+
+Chromebooks, Windows PCs and Macs, in any up-to-date Chrome, Edge, Safari or Firefox. Files can be Excel (.xlsx), CSV or .txt. Older binary Excel files (.xls) need to be saved as .xlsx or CSV first, and Google Sheets or Apple Numbers files need to be downloaded or exported as .xlsx or CSV.
+
 ## Run it locally
 
 Open `index.html` in a browser. There's no build step and nothing to install.

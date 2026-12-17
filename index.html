@@ -26,17 +26,17 @@
 
     <div class="uploads">
       <label class="upload" id="gbDrop" for="gbInput">
-        <input type="file" id="gbInput" accept=".csv,.tsv,.txt,text/csv" hidden>
+        <input type="file" id="gbInput" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
         <span class="step">1</span>
         <strong>Gradebook</strong>
-        <span class="desc">Score export from Buzz (CSV or .txt)</span>
+        <span class="desc">Score export from Buzz<br><b>Excel (.xlsx), CSV or .txt</b></span>
         <span class="status" id="gbStatus">Drop file here or click to choose</span>
       </label>
       <label class="upload" id="rosterDrop" for="rosterInput">
-        <input type="file" id="rosterInput" accept=".csv,.tsv,.txt,text/csv" hidden>
+        <input type="file" id="rosterInput" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
         <span class="step">2</span>
         <strong>Student roster</strong>
-        <span class="desc">Roster from Genius with emails and student / parent numbers</span>
+        <span class="desc">Roster from Genius with emails and student / parent numbers<br><b>Excel (.xlsx) or CSV</b></span>
         <span class="status" id="rosterStatus">Drop file here or click to choose</span>
       </label>
     </div>
@@ -175,7 +175,7 @@
 
   </main>
 
-  <input type="file" id="rosterInput2" accept=".csv,.tsv,.txt,text/csv" hidden>
+  <input type="file" id="rosterInput2" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
   <footer class="foot no-print">

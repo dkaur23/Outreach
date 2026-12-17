@@ -60,8 +60,11 @@
     return out.filter(r => r.some(c => c.trim() !== ''));
   }
 
-  function tableFrom(text) {
-    const t = parseCSV(text);
+  // Accepts CSV/TSV text, or rows already read from an Excel file
+  function tableFrom(input) {
+    const t = Array.isArray(input)
+      ? input.map(r => r.map(c => String(c ?? ''))).filter(r => r.some(c => c.trim() !== ''))
+      : parseCSV(input);
     if (t.length < 2) throw new Error('That file needs a header row and at least one student row.');
     const width = Math.max(...t.map(r => r.length));
     const seen = {};
@@ -1059,13 +1062,218 @@
 
   function showError(msg) { const e = $('error'); e.textContent = msg; e.hidden = !msg; }
 
+  // ---------- Excel (.xlsx) reading, built in: no outside libraries, nothing leaves the browser ----------
+  // Small DEFLATE decoder (the compression used inside .xlsx files), so Excel reading works the same in every browser
+  function inflateRaw(src, sizeHint) {
+    let pos = 0, bitBuf = 0, bitCnt = 0;
+    let out = new Uint8Array(Math.max(1024, sizeHint || src.length * 4)), outLen = 0;
+    const ensure = (n) => { if (outLen + n > out.length) { const g = new Uint8Array(Math.max(out.length * 2, outLen + n)); g.set(out.subarray(0, outLen)); out = g; } };
+    const bit = () => {
+      if (!bitCnt) { if (pos >= src.length) throw new Error('Unexpected end of data'); bitBuf = src[pos++]; bitCnt = 8; }
+      const b = bitBuf & 1; bitBuf >>= 1; bitCnt--; return b;
+    };
+    const bits = (n) => { let v = 0; for (let i = 0; i < n; i++) v |= bit() << i; return v; };
+    const huff = (lengths) => {
+      const counts = new Uint16Array(16), offs = new Uint16Array(16), syms = new Uint16Array(lengths.length);
+      for (const l of lengths) counts[l]++;
+      counts[0] = 0;
+      for (let i = 1; i < 16; i++) offs[i] = offs[i - 1] + counts[i - 1];
+      for (let i = 0; i < lengths.length; i++) if (lengths[i]) syms[offs[lengths[i]]++] = i;
+      return { counts, syms };
+    };
+    const decode = (h) => {
+      let code = 0, first = 0, index = 0;
+      for (let len = 1; len < 16; len++) {
+        code |= bit();
+        const count = h.counts[len];
+        if (code - count < first) return h.syms[index + (code - first)];
+        index += count; first += count; first <<= 1; code <<= 1;
+      }
+      throw new Error('Bad compressed data');
+    };
+    const LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+    const LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    const DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    const DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+    let fixedL = null, fixedD = null;
+    let final = 0;
+    do {
+      final = bit();
+      const type = bits(2);
+      if (type === 0) {
+        bitBuf = 0; bitCnt = 0;
+        const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+        ensure(len); out.set(src.subarray(pos, pos + len), outLen); outLen += len; pos += len;
+        continue;
+      }
+      let lh, dh;
+      if (type === 1) {
+        if (!fixedL) {
+          const l = new Uint8Array(288); l.fill(8, 0, 144); l.fill(9, 144, 256); l.fill(7, 256, 280); l.fill(8, 280, 288);
+          fixedL = huff(l); fixedD = huff(new Uint8Array(30).fill(5));
+        }
+        lh = fixedL; dh = fixedD;
+      } else if (type === 2) {
+        const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+        const cl = new Uint8Array(19);
+        for (let i = 0; i < hclen; i++) cl[ORDER[i]] = bits(3);
+        const clh = huff(cl);
+        const lengths = new Uint8Array(hlit + hdist);
+        for (let i = 0; i < hlit + hdist;) {
+          const sym = decode(clh);
+          if (sym < 16) { lengths[i++] = sym; continue; }
+          let prev = 0, rep;
+          if (sym === 16) { if (!i) throw new Error('Bad compressed data'); prev = lengths[i - 1]; rep = 3 + bits(2); }
+          else if (sym === 17) rep = 3 + bits(3);
+          else rep = 11 + bits(7);
+          while (rep--) lengths[i++] = prev;
+        }
+        lh = huff(lengths.subarray(0, hlit)); dh = huff(lengths.subarray(hlit));
+      } else throw new Error('Bad compressed data');
+      for (;;) {
+        const sym = decode(lh);
+        if (sym < 256) { ensure(1); out[outLen++] = sym; continue; }
+        if (sym === 256) break;
+        const li = sym - 257;
+        const len = LBASE[li] + bits(LEXT[li]);
+        const ds = decode(dh);
+        const dist = DBASE[ds] + bits(DEXT[ds]);
+        if (dist > outLen) throw new Error('Bad compressed data');
+        ensure(len);
+        for (let k = 0; k < len; k++, outLen++) out[outLen] = out[outLen - dist];
+      }
+    } while (!final);
+    return out.subarray(0, outLen);
+  }
+
+  async function unzip(buf) {
+    const b = new Uint8Array(buf), dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = b.length - 22; i >= Math.max(0, b.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('That Excel file looks damaged. Try saving it again, or save it as CSV.');
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const entries = {};
+    const dec = new TextDecoder();
+    for (let n = 0; n < count && dv.getUint32(p, true) === 0x02014b50; n++) {
+      const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+      const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+      const local = dv.getUint32(p + 42, true);
+      const name = dec.decode(b.subarray(p + 46, p + 46 + nameLen));
+      entries[name] = { method, size, usize, local };
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return async (name) => {
+      const e = entries[name];
+      if (!e) return null;
+      const start = e.local + 30 + dv.getUint16(e.local + 26, true) + dv.getUint16(e.local + 28, true);
+      const data = b.subarray(start, start + e.size);
+      if (e.method === 0) return dec.decode(data);
+      if (e.method !== 8) throw new Error('That Excel file uses a format this site can’t read. Save it as CSV and try again.');
+      try { return dec.decode(inflateRaw(data, e.usize)); }
+      catch (err) { throw new Error('That Excel file couldn’t be opened. Try opening it in Excel or Google Sheets and saving it again as .xlsx or CSV.'); }
+    };
+  }
+
+  async function readXlsx(buf) {
+    const get = await unzip(buf);
+    const xml = (t) => t ? new DOMParser().parseFromString(t, 'application/xml') : null;
+    const byTag = (node, tag) => node ? [...node.getElementsByTagName(tag)] : [];
+    const textOf = (node) => byTag(node, 't').map(t => t.textContent).join('');
+
+    // First worksheet in the workbook's own order
+    const wb = xml(await get('xl/workbook.xml'));
+    if (!wb) throw new Error('That doesn’t look like an Excel workbook. Save it as .xlsx or CSV and try again.');
+    const rels = xml(await get('xl/_rels/workbook.xml.rels'));
+    const sheetEl = byTag(wb, 'sheet').find(s => s.getAttribute('state') !== 'hidden') || byTag(wb, 'sheet')[0];
+    let path = 'xl/worksheets/sheet1.xml';
+    if (sheetEl && rels) {
+      const rid = sheetEl.getAttribute('r:id') || sheetEl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      const rel = byTag(rels, 'Relationship').find(r => r.getAttribute('Id') === rid);
+      if (rel) { const tgt = rel.getAttribute('Target'); path = tgt.startsWith('/') ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, ''); }
+    }
+    const sheet = xml(await get(path));
+    if (!sheet) throw new Error('Could not find a worksheet in that Excel file.');
+    const shared = byTag(xml(await get('xl/sharedStrings.xml')), 'si').map(textOf);
+
+    // Number formats: turn 0.915 shown as "91.5%" into 91.5, and date serials into 2026-12-04
+    const styles = xml(await get('xl/styles.xml'));
+    const custom = {};
+    byTag(styles, 'numFmt').forEach(f => { custom[f.getAttribute('numFmtId')] = f.getAttribute('formatCode') || ''; });
+    const cellXfs = styles ? byTag(styles.getElementsByTagName('cellXfs')[0], 'xf').map(x => +x.getAttribute('numFmtId') || 0) : [];
+    const kindOf = (styleIdx) => {
+      const id = cellXfs[styleIdx] ?? 0;
+      if (id === 9 || id === 10) return 'pct';
+      if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return 'date';
+      const code = (custom[id] || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+      if (code.includes('%')) return 'pct';
+      if (/[dmy]/i.test(code) && !/0|#/.test(code)) return 'date';
+      return 'num';
+    };
+    const clean = (n) => String(+n.toPrecision(12));
+    const colIndex = (ref) => { let n = 0; for (const ch of ref.replace(/\d+$/, '')) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+
+    const rows = [];
+    for (const row of byTag(sheet, 'row')) {
+      const out = [];
+      let next = 0;
+      for (const c of byTag(row, 'c')) {
+        const ref = c.getAttribute('r');
+        const ci = ref ? colIndex(ref) : next;
+        next = ci + 1;
+        const t = c.getAttribute('t');
+        const v = c.getElementsByTagName('v')[0]?.textContent ?? '';
+        let val = '';
+        if (t === 's') val = shared[+v] ?? '';
+        else if (t === 'inlineStr') val = textOf(c.getElementsByTagName('is')[0]);
+        else if (t === 'str' || t === 'e') val = v;
+        else if (t === 'b') val = v === '1' ? 'TRUE' : 'FALSE';
+        else if (v !== '') {
+          const n = +v, k = kindOf(+c.getAttribute('s') || 0);
+          if (k === 'pct') val = clean(n * 100) + '%';
+          else if (k === 'date' && n > 0 && n < 2958466) {
+            const d = new Date(Math.round((n - 25569) * 864e5));
+            val = d.toISOString().slice(0, 10);
+          } else val = clean(n);
+        }
+        out[ci] = val;
+      }
+      const r = row.getAttribute('r');
+      rows[r ? +r - 1 : rows.length] = Array.from(out, x => x ?? '');
+    }
+    return Array.from(rows, r => r || []);
+  }
+
+  // Old ".xls" downloads are often really a web-page table or tab-separated text
+  function readHtmlTable(text) {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const table = doc.querySelector('table');
+    if (!table) return null;
+    return [...table.rows].map(tr => [...tr.cells].flatMap(td => [td.textContent.trim(), ...Array(Math.max(0, (td.colSpan || 1) - 1)).fill('')]));
+  }
+
   function readFile(file, cb) {
     if (!file) return;
     if (file.size > 50 * 1024 * 1024) return showError('That file is too large (over 50 MB).');
+    const run = (data) => { try { showError(''); cb(data, file); } catch (e) { showError(e.message); toast(e.message); } };
+    const fail = (e) => { const msg = e && e.message ? e.message : 'Could not read that file.'; showError(msg); toast(msg); };
     const r = new FileReader();
-    r.onload = () => { try { showError(''); cb(r.result, file); } catch (e) { showError(e.message); toast(e.message); } };
-    r.onerror = () => showError('Could not read that file.');
-    r.readAsText(file);
+    r.onerror = () => fail();
+    r.onload = async () => {
+      try {
+        const buf = r.result, head = new Uint8Array(buf.slice(0, 8));
+        const isZip = head[0] === 0x50 && head[1] === 0x4b;                                   // .xlsx (any extension)
+        const isOldXls = head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0;
+        if (isZip) return run(await readXlsx(buf));
+        if (isOldXls) throw new Error('This is an older Excel file (.xls). In Excel choose File → Save As → “Excel Workbook (.xlsx)” or “CSV”, then upload that file.');
+        let text = new TextDecoder('utf-8').decode(buf);
+        if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf);    // older Excel CSVs
+        if (/^\s*</.test(text)) { const rows = readHtmlTable(text); if (rows) return run(rows); }
+        run(text);
+      } catch (e) { fail(e); }
+    };
+    r.readAsArrayBuffer(file);
   }
 
   function onGradebook(text, file) {
