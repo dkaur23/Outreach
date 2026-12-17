@@ -57,7 +57,13 @@ If anything is detected wrong, click **Check columns** on the dashboard to fix i
 
 ## Works on
 
-Chromebooks, Windows PCs and Macs, in any up-to-date Chrome, Edge, Safari or Firefox. Files can be Excel (.xlsx), CSV or .txt. Older binary Excel files (.xls) need to be saved as .xlsx or CSV first, and Google Sheets or Apple Numbers files need to be downloaded or exported as .xlsx or CSV.
+Chromebooks, Windows PCs and Macs, in any up-to-date Chrome, Edge, Safari or Firefox. Files can be Excel (.xlsx), CSV or .txt.
+
+- **Chromebook:** files are in the Files app → Downloads. If a roster opens in Google Sheets, use File → Download → Microsoft Excel (.xlsx) or CSV first.
+- **Windows:** files are in File Explorer → Downloads. Older .xls files need File → Save As → Excel Workbook (.xlsx) or CSV in Excel.
+- **Mac:** files are in Finder → Downloads. Numbers files need File → Export To → Excel or CSV. On an older Mac that can't update Safari, use Chrome.
+
+After an update, reload with Ctrl+Shift+R (Cmd+Shift+R on a Mac).
 
 ## Run it locally
 

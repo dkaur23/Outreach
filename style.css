@@ -87,7 +87,8 @@ a { color: var(--accent); }
 
 /* Setup */
 .setup { max-width: 760px; margin: 52px auto; padding: 0 24px; text-align: center; }
-.setup h1 { font-size: 32px; }
+.setup h1 { font-size: 32px; text-wrap: balance; max-width: 640px; margin: 0 auto; }
+.lede { text-wrap: balance; }
 .lede { color: var(--text-secondary); font-size: 17px; margin: 10px auto 28px; max-width: 600px; }
 .uploads { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .upload { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 18px; border: 2px dashed var(--border);
@@ -110,6 +111,10 @@ a { color: var(--accent); }
 .tip-table { border-collapse: collapse; margin: 8px 0 4px; font-size: 13px; width: 100%; }
 .tip-table th, .tip-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .tip-table th { font-weight: 550; color: var(--text-secondary); white-space: nowrap; width: 40%; }
+.device-table ul { margin: 0; padding-left: 18px; }
+.device-table li { margin-bottom: 4px; }
+.device-table th { width: 22%; }
+.tips .tip-lead { color: var(--text-primary); }
 .tips p { color: var(--text-secondary); font-size: 13px; margin: 6px 0 4px; }
 .privacy { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; margin-top: 22px; }
 .samples-links { font-size: 12px; color: var(--text-secondary); }
